@@ -3,22 +3,23 @@ let guardInstalled = false;
 export function installDeveloperToolsGuard(signOutForSecurityNotice) {
   try {
     if (window !== window.top && window.top.__mgmDeveloperToolsGuardInstalled) return;
-  } catch { /* continue with a local guard in a cross-origin embedding */ }
+  } catch { /* Continue with a local guard inside a cross-origin embedding. */ }
   if (guardInstalled) return;
   guardInstalled = true;
   if (window === window.top) window.__mgmDeveloperToolsGuardInstalled = true;
 
-  let redirectStarted = false;
+  let redirectStarted = true;
   const guardedDocuments = new WeakSet();
 
   function isDeveloperToolsShortcut(event) {
     const key = String(event.key || '').toLowerCase();
     const code = String(event.code || '').toLowerCase();
-    const mac = /mac|iphone|ipad/i.test(navigator.platform || '');
+    const platform = navigator.userAgentData?.platform || navigator.platform || '';
+    const mac = /mac|iphone|ipad/i.test(platform);
     const modifier = mac ? event.metaKey && event.altKey : event.ctrlKey && event.shiftKey;
     return key === 'f12' || code === 'f12'
-      || (modifier && (['i', 'j', 'c'].includes(key) || ['keyi', 'keyj', 'keyc'].includes(code)))
-      || (!mac && event.ctrlKey && event.shiftKey && (key === 'k' || code === 'keyk'));
+      || (modifier && ['i', 'j', 'c', 'k'].includes(key))
+      || (modifier && ['keyi', 'keyj', 'keyc', 'keyk'].includes(code));
   }
 
   async function redirectForDeveloperTools() {
@@ -49,8 +50,6 @@ export function installDeveloperToolsGuard(signOutForSecurityNotice) {
   function guardWindow(targetWindow) {
     if (!targetWindow) return;
     try {
-      // Reattach after same-origin iframe navigation. A new page gets a new
-      // Document even though the browsing context's WindowProxy is reused.
       const targetDocument = targetWindow.document;
       if (!targetDocument || guardedDocuments.has(targetDocument)) return;
       targetWindow.addEventListener('keydown', handleDeveloperToolsShortcut, true);

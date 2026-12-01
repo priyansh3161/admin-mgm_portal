@@ -272,6 +272,11 @@ installDeveloperToolsGuard(async () => {
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
       if (!session) { showLogin(); return; }
+      if (!session.user.email_confirmed_at) {
+        await supabase.auth.signOut();
+        showLogin('Verify your email before using the staff dashboard.');
+        return;
+      }
       const { data: staff, error } = await supabase.from('academic_staff').select('role').eq('user_id', session.user.id).maybeSingle();
       if (error || !staff || !['admin', 'subadmin'].includes(staff.role)) {
         await supabase.auth.signOut();

@@ -449,11 +449,23 @@
     $('staffForm').addEventListener('submit',async e=>{
       e.preventDefault();
       try{
-        const {error}=await supabase.from('academic_staff').upsert({user_id:$('staffUserId').value.trim(),role:$('staffRole').value});
+        const {error}=await supabase.rpc('manage_academic_staff_role',{
+          p_target_user:$('staffUserId').value.trim(),p_role:$('staffRole').value
+        });
         if(error)throw error;message('staffStatus','Access updated.');e.target.reset();await loadStaff();
       }catch(error){message('staffStatus',error.message||String(error),true);}
     });
     const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    $('staffList').addEventListener('click',async event=>{
+      const button=event.target.closest('[data-revoke-staff]');if(!button)return;
+      const userId=button.dataset.revokeStaff;
+      if(!uuidPattern.test(userId))return message('staffStatus','Invalid staff user ID.',true);
+      if(!await window.confirm("Remove this staff member's access?"))return;
+      try{
+        const {error}=await supabase.rpc('manage_academic_staff_role',{p_target_user:userId,p_role:null});
+        if(error)throw error;message('staffStatus','Staff access removed.');await loadStaff();
+      }catch(error){message('staffStatus',error.message||String(error),true);}
+    });
     async function moderationAction(action,payload,statusId){
       if(state.role!=='admin')throw new Error('Only a primary admin can moderate users or posts.');
       const {data,error}=await supabase.functions.invoke('admin-moderation',{body:{action,...payload}});
@@ -489,11 +501,12 @@
     async function loadStaff(){
       const {data,error}=await supabase.from('academic_staff').select('user_id,role,created_at').order('created_at');
       if(error)throw error;
-      $('staffList').innerHTML=(data||[]).map(s=>'<div class="staff-item"><span>'+htmlText(s.user_id)+'</span><strong>'+htmlText(s.role)+'</strong></div>').join('')||'<p class="hint">No staff records.</p>';
+      $('staffList').innerHTML=(data||[]).map(s=>'<div class="staff-item"><span>'+htmlText(s.user_id)+'</span><strong>'+htmlText(s.role)+'</strong>'+(s.user_id===state.user?.id?'':'<button type="button" class="delete-record" data-revoke-staff="'+htmlText(s.user_id)+'">Remove</button>')+'</div>').join('')||'<p class="hint">No staff records.</p>';
     }
     async function init(){
       const {data:{session}}=await supabase.auth.getSession();
       if(!session){showStaffLogin();return;}
+      if(!session.user.email_confirmed_at){await supabase.auth.signOut();showStaffLogin('Verify your email before using the staff dashboard.',true);return;}
       state.user=session.user;
       const {data:staff,error}=await supabase.from('academic_staff').select('role').eq('user_id',session.user.id).maybeSingle();
       if(error||!staff||!['admin','subadmin'].includes(staff.role)){await supabase.auth.signOut();showStaffLogin('This account is not approved for academic staff access.',true);return;}
